@@ -24,6 +24,8 @@ KNOWLEDGE_DIR = BASE_DIR / "kennisbank"
 load_dotenv(BASE_DIR / ".env")
 
 MODEL_NAME = "gemini-3.5-flash-lite"
+TTS_MODEL_NAME = "gemini-3.8-flash-lite-tts"
+TTS_VOICE_NAME = "Kore"
 CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 200
 MAX_RESULTS = 3
@@ -344,6 +346,34 @@ def transcribe_audio(audio_bytes, client):
     return (response.text or "").strip()
 
 
+def generate_speech(text, client):
+    """Zet het bestaande chatbotantwoord om naar Nederlandse spraak."""
+    if not text or not text.strip():
+        return None
+
+    response = client.models.generate_content(
+        model=TTS_MODEL_NAME,
+        contents=text.strip(),
+        config=types.GenerateContentConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=TTS_VOICE_NAME,
+                    )
+                )
+            ),
+        ),
+    )
+
+    # Gemini TTS geeft de audio terug als WAV-data in inline_data.
+    for part in response.parts:
+        if part.inline_data and part.inline_data.data:
+            return part.inline_data.data
+
+    raise RuntimeError("Gemini TTS heeft geen audio teruggegeven.")
+
+
 # --------------------------------------------------
 # GEMINI ANTWOORD LATEN GENEREREN
 # --------------------------------------------------
@@ -645,6 +675,26 @@ if question:
 
                 st.markdown(answer)
                 st.session_state.messages.append({"role": "assistant", "content": answer})
+
+                # Spreek exact hetzelfde antwoord uit; Gemini maakt geen nieuw antwoord.
+                try:
+                    with st.spinner("Ik maak het gesproken antwoord..."):
+                        speech_audio = generate_speech(answer, client)
+                    if speech_audio:
+                        st.audio(speech_audio, format="audio/wav", autoplay=True)
+                except Exception as speech_error:
+                    # De tekstchat blijft werken als de TTS-dienst tijdelijk faalt.
+                    st.warning(
+                        "Ik kan mijn antwoord nu niet hardop uitspreken. "
+                        "Je kunt het antwoord hierboven wel lezen."
+                    )
+                    st.caption(
+                        f"Spraakfout: {type(speech_error).__name__}. "
+                        "Controleer of dit TTS-model beschikbaar is voor de API-sleutel."
+                    )
+                    print(f"TTS-MODEL: {TTS_MODEL_NAME}")
+                    print(f"TTS-FOUTTYPE: {type(speech_error).__name__}")
+                    print(f"TTS-FOUT: {speech_error}")
 
                 if status == "DOORVRAGEN":
                     st.session_state.coach_followup_count += 1
