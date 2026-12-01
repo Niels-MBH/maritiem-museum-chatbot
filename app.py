@@ -532,7 +532,8 @@ if not api_key:
 
 client = genai.Client(
     api_key=api_key,
-    http_options={"timeout": 20000},
+    # Gemini TTS is currently served through the v1beta API.
+    http_options={"timeout": 60000, "api_version": "v1beta"},
 )
 
 
@@ -689,8 +690,7 @@ if question:
                         "Je kunt het antwoord hierboven wel lezen."
                     )
                     st.caption(
-                        f"Spraakfout: {type(speech_error).__name__}. "
-                        "Controleer of dit TTS-model beschikbaar is voor de API-sleutel."
+                        f"Spraakfout: {type(speech_error).__name__}: {speech_error}"
                     )
                     print(f"TTS-MODEL: {TTS_MODEL_NAME}")
                     print(f"TTS-FOUTTYPE: {type(speech_error).__name__}")
